@@ -7,7 +7,7 @@ name = "macmage"
 dynamic = ["version"]
 description = "Terminal-native Python automation for macOS"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "Apache-2.0"
 authors = [{name = "Jeremy Howard", email = "github@jhoward.fastmail.fm"}]
 classifiers = [
@@ -32,6 +32,7 @@ dev = [
 
 [project.urls]
 Homepage = "https://github.com/AnswerDotAI/macmage"
+Documentation = "https://AnswerDotAI.github.io/macmage/"
 
 [tool.setuptools.dynamic]
 version = { attr = "macmage.__version__" }
