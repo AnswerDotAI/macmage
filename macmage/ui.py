@@ -1,4 +1,18 @@
-"Showing things to the user: wisps through Imp, because only a bundled app may, and sounds locally"
+r"""Notifications, dialogs, floating wisps, and local system sounds.
+
+Because macOS restricts Notification Center and windows to bundled apps, all UI coroutines delegate to Imp. `badge` shows a non-focus-stealing corner lamp for an `async with` block; `keywisp` opens a live web panel that receives keyboard input without unfocusing the active app. `tone` plays a sound locally without Imp.
+
+```python
+await notify('macmage', 'build finished')
+async with badge('0:00') as b:
+    await b.set('0:05')
+tone('Glass')
+```
+
+Panel functions accept an optional Imp `--frame` spec (`tr`, `tl`, `br`, `bl`, `400x300`, or `400x300@tr`). Wisps raise `ImpError` if Imp is missing or exits abnormally, and `pick` / `KeyWisp.eval` raise `ValueError` for invalid inputs (more than 36 items or multi-line JavaScript).
+"""
+# - order: 5
+# - title: Notifications and wisps
 
 import asyncio, json
 from contextlib import asynccontextmanager, suppress
@@ -7,42 +21,30 @@ from AppKit import NSSound
 
 from .imp import ImpError, aimp as _imp, _argv
 
-__all__ = ['notify', 'alert', 'pick', 'show', 'web', 'badge', 'keywisp', 'tone']
+__all__ = ['notify', 'alert', 'pick', 'show', 'web', 'tone', 'badge', 'Badge', 'keywisp', 'KeyWisp']
 
 
 def _frame(frame): return dict(frame=frame) if frame else {}
 
 
-def tone(
-    name:str='Glass' # A system sound name, from /System/Library/Sounds
-):
-    "Play a short system sound; unknown names play nothing"
-    if (s := NSSound.soundNamed_(name)): s.play()
+"""## Notifications, dialogs, and sound"""
 
-
-async def web(
-    target:str, # A URL, or a path to a local file to display
-    title:str='macmage', # The panel title
-    frame:str=None, # An Imp --frame spec: tr|tl|br|bl, 400x300, or 400x300@tr
-):
-    "Show a page or file in a web wisp until it is dismissed"
-    await _imp(web=(title, str(target)), **_frame(frame))
 
 
 async def notify(
-    title:str, # The bold first line
-    body:str='' # The rest of the notification
-):
-    "Post a notification, returning whether it went out. Needs Imp's `notifications` permission"
+    title:str, # Bold heading line
+    body:str='', # Notification body text
+)->bool: # `True` if Notification Center accepted the notification
+    "Post a macOS notification using Imp's `notifications` grant."
     return (await _imp(notify=(title, body))).returncode == 0
 
 
 async def alert(
-    title:str, # The bold first line
-    body:str='', # The rest of the message
-    *buttons:str # Button titles, left to right; one `OK` button when none are given
-):
-    "Show a message box, returning the index of the button pressed once dismissed"
+    title:str, # Bold heading line
+    body:str='', # Message body text
+    *buttons:str, # Button titles left to right (defaults to a single `OK` button)
+)->int: # Zero-based index of the pressed button
+    "Show a modal alert box and return the pressed button's index."
     return (await _imp(alert=(title, body, *buttons))).returncode
 
 
@@ -62,31 +64,70 @@ def _pick_keys(items):
 
 
 async def pick(
-    title:str, # The panel title
-    items:list, # The choices; an item's first `_` claims the next character as its key, the rest get digits, then letters
-    frame:str=None, # An Imp --frame spec
-):
-    "Show a key-driven menu, returning the chosen index, or None when dismissed"
+    title:str, # Panel title
+    items:list, # Choices; an item's first `_` claims the next character as its key, and unmarked items get spare digits then letters (at most 36)
+    frame:str=None, # Imp `--frame` spec
+)->int|None: # Zero-based index of the chosen item, or `None` when dismissed
+    "Show a key-driven menu and return the chosen index, or `None` when dismissed."
     labels, keys = _pick_keys(items)
     r = await _imp(pick=(title, '--keys', keys, *labels), **_frame(frame))
     return int(r.stdout) if r.returncode == 0 else None
 
 
 async def show(
-    title:str, # The panel title
-    text:str, # What to display, monospaced and selectable
-    frame:str=None, # An Imp --frame spec
-):
-    "Show text in a scrollable panel until it is dismissed"
+    title:str, # Panel title
+    text:str, # Monospaced, selectable text to display
+    frame:str=None, # Imp `--frame` spec
+)->None:
+    "Show text in a scrollable panel until dismissed."
     await _imp(show=title, input=text, **_frame(frame))
 
+def tone(
+    name:str='Glass', # System sound name from `/System/Library/Sounds`
+)->None:
+    "Play a short local system sound synchronously; unknown names do nothing."
+    if (s := NSSound.soundNamed_(name)): s.play()
+
+
+async def web(
+    target:str, # URL or local HTML file path to display
+    title:str='macmage', # Panel title
+    frame:str=None, # Imp `--frame` spec (`tr|tl|br|bl`, `WxH`, or `WxH@corner`)
+)->None:
+    "Show a web page or local HTML file in a wisp panel until dismissed."
+    await _imp(web=(title, str(target)), **_frame(frame))
+
+"""## Live wisps"""
+
+@asynccontextmanager
+async def badge(
+    text:str='', # Initial badge text
+    title:str='macmage', # Panel title
+    frame:str='tr', # Imp `--frame` spec for badge placement
+): # Yields a `Badge` handle for the `async with` block
+    "Display a floating, non-focus-stealing corner lamp for the duration of an `async with` block."
+    p = await asyncio.create_subprocess_exec(*_argv(show=title, live=True, frame=frame), stdin=asyncio.subprocess.PIPE)
+    b = Badge(p)
+    try:
+        if text: await b.set(text)
+        yield b
+    except BaseException:
+        with suppress(BrokenPipeError, ConnectionResetError): p.stdin.close()
+        await p.wait()
+        raise
+    else:
+        with suppress(BrokenPipeError, ConnectionResetError): p.stdin.close()
+        await _wisp_done(b)
 
 class Badge:
-    "A live wisp on a leash, from `badge`: `set` replaces its text; `dismissed` reports the close button"
-    def __init__(self, p): self.p, self.dismissed = p, False
+    "Live corner-lamp handle yielded by `badge`: `set` replaces its text and `dismissed` turns `True` if closed by the user."
+    def __init__(self,
+        p, # Running `asyncio.subprocess.Process` for the Imp live panel
+    ): self.p, self.dismissed = p, False
     async def set(self,
-        text:str # The badge's new text, replacing what it shows now
-    ):
+        text:str, # Replacement text for the badge
+    )->None:
+        "Replace the badge text; becomes a no-op once the user dismisses the panel."
         if self.dismissed: return
         try:
             self.p.stdin.write(f'{text}\n'.encode())
@@ -101,30 +142,31 @@ async def _wisp_done(w):
     if w.p.returncode not in (0, 2): raise ImpError(f'Imp {type(w).__name__} exited with status {w.p.returncode}')
 
 
+
 @asynccontextmanager
-async def badge(
-    text:str='', # The initial text
-    title:str='macmage', # The panel title
-    frame:str='tr', # Where the badge sits (an Imp --frame spec)
-):
-    "A floating lamp that never takes focus, alive for the block: yields a `Badge` whose `set` updates it"
-    p = await asyncio.create_subprocess_exec(*_argv(show=title, live=True, frame=frame), stdin=asyncio.subprocess.PIPE)
-    b = Badge(p)
+async def keywisp(
+    target:str, # URL or local HTML file path to display
+    title:str='macmage', # Panel title
+    frame:str=None, # Imp `--frame` spec (`tr|tl|br|bl`, `WxH`, or `WxH@corner`)
+): # Yields a ready `KeyWisp` handle for the `async with` block
+    "Open a live web wisp that receives keyboard input without unfocusing the current application."
+    p = await asyncio.create_subprocess_exec(*_argv(web=(title, str(target)), live=True, key=True, **_frame(frame)),
+        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE)
+    w = KeyWisp(p)
     try:
-        if text: await b.set(text)
-        yield b
+        await w._ready()
+        yield w
     except BaseException:
         with suppress(BrokenPipeError, ConnectionResetError): p.stdin.close()
         await p.wait()
         raise
-    else:
-        with suppress(BrokenPipeError, ConnectionResetError): p.stdin.close()
-        await _wisp_done(b)
-
+    else: await w.close()
 
 class KeyWisp:
-    "A keyboard-taking live page: `eval`/`call` drive it, `messages` yields values it posts back"
-    def __init__(self, p): self.p, self.dismissed = p, False
+    "Live web panel handle yielded by `keywisp`: call `eval` or `call` to drive the page, iterate `messages` for posted values, and inspect `dismissed`."
+    def __init__(self,
+        p, # Running `asyncio.subprocess.Process` for the Imp web wisp
+    ): self.p, self.dismissed = p, False
     async def _ready(self):
         "Wait until the page is loaded and its functions are safe to call"
         line = await self.p.stdout.readline()
@@ -163,21 +205,3 @@ class KeyWisp:
         await _wisp_done(self)
 
 
-@asynccontextmanager
-async def keywisp(
-    target:str, # A URL, or a path to a local file to display
-    title:str='macmage', # The panel title
-    frame:str=None, # An Imp --frame spec
-):
-    "A live web wisp that takes the keyboard while the previous app stays frontmost"
-    p = await asyncio.create_subprocess_exec(*_argv(web=(title, str(target)), live=True, key=True, **_frame(frame)),
-        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE)
-    w = KeyWisp(p)
-    try:
-        await w._ready()
-        yield w
-    except BaseException:
-        with suppress(BrokenPipeError, ConnectionResetError): p.stdin.close()
-        await p.wait()
-        raise
-    else: await w.close()

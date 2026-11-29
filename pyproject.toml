@@ -23,6 +23,9 @@ dependencies = ['cfloop>=0.1.0', 'fastcocoa>=0.1.0', 'fastcore>=2.1.16', 'iconma
 [project.scripts]
 macmage = "macmage:main"
 
+[project.entry-points.nbdev]
+macmage = "macmage._modidx:d"
+
 [project.optional-dependencies]
 dev = [
   "fastship",

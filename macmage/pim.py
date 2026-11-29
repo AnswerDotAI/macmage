@@ -1,4 +1,9 @@
-"Contacts, calendars, and reminders, each needing its Imp permission"
+r"""Async access to macOS Contacts, Calendar events, and Reminders through Imp's permission grants.
+
+Every store query runs blocking Cocoa calls on a worker thread via `athreaded` so awaiting them never stalls hotkeys. Grant Imp access once with `Imp --grant contacts,calendars,reminders`. All functions raise `ImpError` when run outside Imp or without the corresponding grant, and `del_event` / `del_reminder` raise `ValueError` for unknown IDs.
+"""
+# - order: 6
+# - title: Contacts, calendars, and reminders
 
 from datetime import datetime, timedelta
 
@@ -24,31 +29,35 @@ def _cndict(c):
         phones=[o.value.stringValue for o in c.phoneNumbers])
 
 
+"""## Contacts"""
+
 @athreaded
 def contacts(
-    name:str # Name to match, as the Contacts search field would
-):
-    "Contacts matching `name`: dicts of name, org, phones, and emails"
+    name:str, # Name substring to match, as the Contacts search field does
+)->list[dict]: # Matching contact dicts with keys `name`, `org`, `phones`, and `emails`
+    "Return contacts matching `name` using Imp's `contacts` grant."
     need('contacts')
     pred = CNContact.predicateForContacts(matchingName=name)
     return CNContactStore().unifiedContacts(matching=pred, keysToFetch=_ckeys).map(_cndict)
 
 
 async def contact(
-    name:str # Name to match; the first match wins
-):
-    "The first contact matching `name`, or None"
+    name:str, # Name substring to match; the first match wins
+)->dict|None: # First matching contact dict, or `None` if none match
+    "Return the first contact matching `name`, or `None`."
     return first(await contacts(name))
 
+
+"""## Calendar events"""
 
 def _evdict(e): return dict(id=e.eventIdentifier, title=e.title, start=e.startDate, end=e.endDate, cal=e.calendar.title)
 
 
 @athreaded
 def events(
-    days=7 # How far ahead to look
-):
-    "Calendar events from now to `days` ahead: dicts of id, title, start, end, and cal"
+    days:float=7, # How many days ahead from now to query
+)->list[dict]: # Event dicts with keys `id`, `title`, `start`, `end`, and `cal`
+    "Return calendar events from now through `days` ahead using Imp's `calendars` grant."
     need('calendars')
     s = EKEventStore()
     pred = s.predicateForEvents(startDate=NSDate.date(), endDate=NSDate(timeIntervalSinceNow=days*86400), calendars=None)
@@ -58,11 +67,11 @@ def events(
 @athreaded
 def add_event(
     title:str, # Event title
-    start:datetime, # When it starts
-    end:datetime=None, # When it ends; an hour after `start` if None
-    notes:str=None # Optional notes body
-):
-    "Add an event to the default calendar, returning its id"
+    start:datetime, # Event start timestamp
+    end:datetime=None, # Event end timestamp; defaults to one hour after `start`
+    notes:str=None, # Optional notes body
+)->str: # Identifier of the saved event (for `del_event`)
+    "Add an event to the default calendar and return its identifier."
     need('calendars')
     s = EKEventStore()
     ev = EKEvent(eventStore=s, title=title, startDate=start, endDate=end or start+timedelta(hours=1), calendar=s.defaultCalendarForNewEvents)
@@ -73,14 +82,16 @@ def add_event(
 
 @athreaded
 def del_event(
-    id:str # An id from `events` or `add_event`
-):
-    "Remove an event from its calendar"
+    id:str, # Event identifier from `events` or `add_event`
+)->None:
+    "Remove an event from its calendar."
     need('calendars')
     s = EKEventStore()
     ev = req(s.eventWithIdentifier(id), f'no event {id}')
     s.remove(ev, span='thisEvent')
 
+
+"""## Reminders"""
 
 def _rmdict(r):
     due = r.dueDateComponents
@@ -90,9 +101,9 @@ def _rmdict(r):
 
 @athreaded
 def reminders(
-    done:bool=False # Completed ones instead of open ones?
-):
-    "Reminders across all lists: dicts of id, title, done, and due"
+    done:bool=False, # Return completed reminders instead of open ones
+)->list[dict]: # Reminder dicts with keys `id`, `title`, `done`, and `due`
+    "Return reminders across all lists using Imp's `reminders` grant."
     need('reminders')
     s = EKEventStore()
     got, = wait_cb(s.fetchReminders, matching=s.predicateForReminders(in_=None), completion=...)
@@ -102,10 +113,10 @@ def reminders(
 @athreaded
 def add_reminder(
     title:str, # Reminder title
-    due:datetime=None, # Optional due date
-    notes:str=None # Optional notes body
-):
-    "Add a reminder to the default list, returning its id"
+    due:datetime=None, # Optional due timestamp
+    notes:str=None, # Optional notes body
+)->str: # Identifier of the saved reminder (for `del_reminder`)
+    "Add a reminder to the default list and return its identifier."
     need('reminders')
     s = EKEventStore()
     r = EKReminder(eventStore=s, title=title, calendar=s.defaultCalendarForNewReminders)
@@ -119,9 +130,9 @@ def add_reminder(
 
 @athreaded
 def del_reminder(
-    id:str # An id from `reminders` or `add_reminder`
-):
-    "Remove a reminder from its list"
+    id:str, # Reminder identifier from `reminders` or `add_reminder`
+)->None:
+    "Remove a reminder from its list."
     need('reminders')
     s = EKEventStore()
     r = req(s.calendarItemWithIdentifier(id), f'no reminder {id}')

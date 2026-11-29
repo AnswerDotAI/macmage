@@ -1,4 +1,9 @@
-"Photos, audio recording, and speech transcription, each needing its Imp permission"
+r"""Photos library access, camera capture, microphone recording/streaming, and Apple speech transcription.
+
+Grant Imp access once with `Imp --grant photos,camera,microphone,speech`. `snap`, `record`, `listen`, and `transcribe` are natively async on the Cocoa run loop (outside the LaunchAgent, run them under `cfloop.run`); `photos` and `save_photo` run blocking PhotoKit calls on a worker thread via `athreaded`. Functions raise `ImpError` when run outside Imp or without the required grant, `RuntimeError` when capture or recognition fails, and `ValueError` for unknown asset IDs.
+"""
+# - order: 7
+# - title: Photos, camera, and audio
 
 import asyncio, tempfile
 
@@ -14,7 +19,7 @@ from fastcocoa.speech import SFSpeechRecognizer, SFSpeechURLRecognitionRequest
 
 from .imp import need, aneed
 
-__all__ = ['listen', 'photos', 'save_photo', 'snap', 'record', 'transcribe']
+__all__ = ['photos', 'save_photo', 'snap', 'record', 'listen', 'transcribe']
 
 
 def _phdict(a):
@@ -25,19 +30,19 @@ def _phdict(a):
 
 @athreaded
 def photos(
-    n:int=10 # How many, newest first
-):
-    "Metadata for the newest `n` photo library assets: id, created, size, location, and kind"
+    n:int=10, # Maximum number of assets to return, newest first
+)->list[dict]: # Asset metadata dicts with keys `id`, `created`, `w`, `h`, `video`, `favorite`, and optional `lat`/`lon`
+    "Return metadata for the newest `n` Photos library assets (`photos` grant)."
     need('photos')
     return PHAsset.fetchAssets(sortDescriptors=sortd('-creationDate'), fetchLimit=n).map(_phdict)
 
 
 @athreaded
 def save_photo(
-    id:str, # An id from `photos`
-    path # Where to write the original image data
-):
-    "Export an asset's original data to `path`, returning it"
+    id:str, # Asset `id` from `photos`
+    path, # Destination path for the original image bytes
+)->Path: # Written destination path
+    "Export a photo library asset's original image data to `path` (`photos` grant)."
     need('photos')
     a = req(first(PHAsset.fetchAssets(localIdentifiers=[id], options=None)), f'no asset {id}')
     data = req(wait_cb(PHImageManager.default().requestImageDataAndOrientation, for_=a, networkAccessAllowed=True,
@@ -55,9 +60,9 @@ class _SnapDelegate(NSObject):
 
 
 async def snap(
-    path=None # Where to write the still; a temp file if None
-):
-    "Capture a photo from the default camera, returning the path"
+    path=None, # Output `.jpg` path (a temporary file when `None`)
+)->Path: # Path to the captured JPEG image
+    "Capture a still photo from the default camera after a 1-second exposure settle (`camera` grant)."
     await aneed('camera')
     path = Path(path or tempfile.mktemp(suffix='.jpg'))
     with camera() as outp:
@@ -71,10 +76,10 @@ async def snap(
 
 
 async def record(
-    secs:float=5, # How long to record
-    path=None # Where to write the m4a; a temp file if None
-):
-    "Record from the default microphone, returning the path"
+    secs:float=5, # Recording duration in seconds
+    path=None, # Output `.m4a` path (a temporary file when `None`)
+)->Path: # Path to the recorded `.m4a` audio file
+    "Record mono AAC audio from the default microphone for `secs` seconds (`microphone` grant)."
     await aneed('microphone')
     path = Path(path or tempfile.mktemp(suffix='.m4a'))
     settings = {AVFormatIDKey: int.from_bytes(b'aac ', 'big'), AVSampleRateKey: 44100.0, AVNumberOfChannelsKey: 1}
@@ -86,10 +91,10 @@ async def record(
 
 
 async def listen(
-    sr:int=24000, # Sample rate of the yielded audio
-    timeout:float=2, # Raise TimeoutError when no audio arrives for this long (a live mic taps even in silence)
-):
-    "Yield mono 16-bit little-endian PCM chunks from the default microphone until the generator is closed"
+    sr:int=24000, # Output sample rate in Hz
+    timeout:float=2, # Seconds without audio before raising `TimeoutError`
+): # Async generator yielding mono 16-bit little-endian PCM `bytes` chunks until closed
+    "Stream mono 16-bit little-endian PCM chunks from the default microphone until closed (`microphone` grant)."
     await aneed('microphone')
     eng = AVAudioEngine()
     inp = eng.inputNode
@@ -111,10 +116,10 @@ async def listen(
         eng.stop()
 
 async def transcribe(
-    path, # An audio file (anything AVFoundation reads)
-    timeout:float=60 # How long to wait for the final result
-):
-    "Speech in `path` as text, via Apple's recognizer"
+    path, # Audio file path (any format AVFoundation reads, e.g. `.m4a`, `.aiff`)
+    timeout:float=60, # Maximum seconds to wait for the final transcription result
+)->str: # Transcribed text
+    "Transcribe speech in `path` using Apple's on-device or system speech recognizer (`speech` grant)."
     await aneed('speech')
     rec = SFSpeechRecognizer()
     rec.queue = NSOperationQueue()  # keep handlers off the main queue

@@ -1,4 +1,9 @@
-"Applications and the desktop"
+r"""Launch macOS applications, open URLs, inspect the frontmost app, and run AppleScript via Imp.
+
+`open_url`, `open_app`, and `frontmost` need no macOS permission. `tell` runs AppleScript against one application through `aimp` using Imp's `automation:<bundle_id>` grant and raises `RuntimeError` when `osascript` exits non-zero (or `ImpError` if Imp is missing).
+"""
+# - order: 3
+# - title: Applications
 
 from fastcore.utils import Path, req
 
@@ -10,17 +15,17 @@ __all__ = ['open_url', 'open_app', 'frontmost', 'tell']
 
 
 def open_url(
-    url:str # Any URL, including custom schemes an application has registered
-):
-    "Open `url` in whichever application handles it, as clicking a link would"
+    url:str, # Any URL, including custom schemes an application has registered
+)->bool: # `True` if macOS accepted the URL for opening
+    "Open `url` in whichever application handles it, as clicking a link would."
     return NSWorkspace.sharedWorkspace().openURL(NSURL(string=url))
 
 
 def open_app(
-    name:str, # An application's name, as `open -a` takes it, with or without `.app`
-    *paths # Files for it to open
-):
-    "Launch `name`, or bring it to the front when it is already running. Returns the bundle's path"
+    name:str, # Application name as `open -a` accepts it, with or without `.app`
+    *paths, # Files for the application to open
+)->str: # Resolved `.app` bundle path
+    "Launch `name`, or bring it to the front when already running, raising `ValueError` if no matching app exists."
     ws = NSWorkspace.sharedWorkspace()
     path = req(ws.fullPathForApplication(name), f'No application named {name!r}')
     url, cfg = nsurl(path), NSWorkspaceOpenConfiguration.configuration()
@@ -30,18 +35,18 @@ def open_app(
     return path
 
 
-def frontmost():
-    "The frontmost application: a dict of name, bundle_id, and pid. Needs no permission"
+def frontmost()->dict: # Dict with keys `name`, `bundle_id`, and `pid`
+    "Return metadata for the frontmost application without requiring any permission."
     a = NSWorkspace.sharedWorkspace().frontmostApplication
     return dict(name=a.localizedName, bundle_id=a.bundleIdentifier, pid=a.processIdentifier)
 
 
 async def tell(
-    bundle_id:str, # The target app, e.g. from `frontmost`
-    script:str, # AppleScript to run inside its tell block
-    timeout:float=30 # Seconds before the run is killed
-):
-    "Run AppleScript against one app through Imp, whose `automation:<bundle_id>` grant it uses"
+    bundle_id:str, # Target application bundle ID, e.g. from `frontmost`
+    script:str, # AppleScript body to run inside `tell application id "<bundle_id>"`
+    timeout:float=30, # Seconds before the `osascript` process is killed
+)->str: # Stripped stdout returned by `osascript`
+    "Run AppleScript against one application through Imp using its `automation:<bundle_id>` grant."
     from .imp import aimp
     r = await aimp('osascript', '-e', f'tell application id "{bundle_id}"\n{script}\nend tell', timeout=timeout)
     if r.returncode: raise RuntimeError(r.stderr.strip() or f'osascript failed ({r.returncode})')

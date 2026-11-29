@@ -1,4 +1,13 @@
-"The clipboard, as plain text"
+r"""Read, replace, transform, and watch the macOS clipboard as plain text.
+
+```python
+map_clip(str.strip)
+```
+
+None of these functions require macOS permissions. `set_clip` drops rich formats so styled text pastes plain. `watch_clip` polls `NSPasteboard.changeCount()` every 0.5 seconds, skips entries marked concealed or transient (such as password-manager copies), and requires a running `asyncio` event loop (the agent's loop or `cfloop.run`). `unwatch_clip` raises `ValueError` if `fn` is not currently registered.
+"""
+# - order: 4
+# - title: Clipboard
 
 import asyncio
 
@@ -13,24 +22,24 @@ __all__ = ['get_clip', 'set_clip', 'map_clip', 'watch_clip', 'unwatch_clip']
 _SKIP = {'org.nspasteboard.ConcealedType', 'org.nspasteboard.TransientType'}
 
 
-def get_clip():
-    "The clipboard's text, or None when it holds none"
+def get_clip()->str|None: # Plain text currently on the clipboard, or `None` when none is present
+    "Return the clipboard's plain text, or `None` when it holds no string."
     return NSPasteboard.generalPasteboard().stringForType_(NSPasteboardTypeString)
 
 
 def set_clip(
-    s:str # Text to put on the clipboard
-):
-    "Replace the clipboard with `s`. Every other flavour goes, so what was styled text pastes plain"
+    s:str, # Text to place on the clipboard
+)->None:
+    "Replace the clipboard with `s`, clearing other representations so styled text pastes plain."
     pb = NSPasteboard.generalPasteboard()
     pb.clearContents()
     pb.setString_forType_(s, NSPasteboardTypeString)
 
 
 def map_clip(
-    f:callable # Called with the clipboard's text, and returns what replaces it
-):
-    "Replace the clipboard with `f` applied to its text, doing nothing when it holds none"
+    f:callable, # Function called with the clipboard text; its return value replaces the clipboard
+)->None:
+    "Replace the clipboard with `f` applied to its text, doing nothing when it holds no string."
     if (s := get_clip()) is not None: set_clip(f(s))
 
 
@@ -54,9 +63,9 @@ async def _clip_poll(
 
 
 def watch_clip(
-    fn:callable # Called with the clipboard's new text after every change; may be `async def`
-):
-    "Report clipboard changes to `fn`, skipping copies marked concealed or transient (passwords). Usable as a decorator; needs no permission, but must be called with a loop running (the agent's, or any `cfloop.run`)"
+    fn:callable, # Handler called with new clipboard text on each change; may be `async def`
+): # Returns `fn` unchanged for use as a decorator
+    "Report clipboard changes to `fn`, skipping copies marked concealed or transient."
     loop = asyncio.get_running_loop()
     _clip_watchers.append(fn)
     if len(_clip_watchers) == 1: loop.create_task(_clip_poll(NSPasteboard.generalPasteboard().changeCount()))
@@ -64,7 +73,7 @@ def watch_clip(
 
 
 def unwatch_clip(
-    fn:callable # A function previously passed to `watch_clip`
-):
-    "Stop reporting clipboard changes to `fn`; the poll task ends when nobody is watching"
+    fn:callable, # Handler previously passed to `watch_clip`
+)->None:
+    "Stop reporting clipboard changes to `fn`; the poll task exits once no watchers remain."
     _clip_watchers.remove(fn)
