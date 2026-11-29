@@ -1,9 +1,6 @@
-"""Clipboard history, as a cantrip: `watch_clip` remembers what you copy, and a hotkey
-offers the last ten through `pick`.
+"""Clipboard history, as a cantrip: `watch_clip` remembers what you copy, and a hotkey offers the last ten through `pick`.
 
-To use it, copy this file next to your `config.py` and add `import clipboard_history`
-there. Copies marked concealed (the password-manager convention) are never recorded,
-but everything else lands in `clip_history.jsonl` in plain text.
+To use it, copy this file next to your `config.py` and add `import clipboard_history` there. Copies marked concealed (the password-manager convention) are never recorded, but everything else lands in `clip_history.jsonl` in plain text.
 """
 import json
 

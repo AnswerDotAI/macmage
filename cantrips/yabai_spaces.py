@@ -1,9 +1,6 @@
 """Use yabai to navigate spaces and move windows between them.
 
-Requires yabai at `/opt/homebrew/bin/yabai`. To use it, copy this file next to
-your `config.py` and add `import yabai_spaces` there. Option-number focuses that
-space; adding Shift moves the current window there and follows it. Ctrl-left and
-Ctrl-right focus the previous and next spaces.
+Requires yabai at `/opt/homebrew/bin/yabai`. To use it, copy this file next to your `config.py` and add `import yabai_spaces` there. Option-number focuses that space; adding Shift moves the current window there and follows it. Ctrl-left and Ctrl-right focus the previous and next spaces.
 """
 import asyncio, subprocess
 

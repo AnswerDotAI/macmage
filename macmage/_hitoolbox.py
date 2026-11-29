@@ -1,8 +1,6 @@
 """Minimal HIToolbox (Carbon) bridge: the hotkey APIs pyobjc doesn't wrap.
 
-The pyobjc metadata in `_metadata.py` is taken from glyph's quickmachotkey (MIT licensed),
-which documents the authoritative references: HIToolbox's `.bridgesupport` file, and the
-`CarbonEventsCore.h` / `CarbonEvents.h` headers in the macOS SDK.
+The pyobjc metadata in `_metadata.py` is taken from glyph's quickmachotkey (MIT licensed), which documents the authoritative references: HIToolbox's `.bridgesupport` file, and the `CarbonEventsCore.h` / `CarbonEvents.h` headers in the macOS SDK.
 """
 import objc
 
