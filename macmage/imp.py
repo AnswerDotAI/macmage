@@ -63,16 +63,12 @@ def _argv(*args, **flags):
     return res + [str(o) for o in args]
 
 
-
-
-
-
 def _exe(pid):
     buf = ctypes.create_string_buffer(4096)
     return buf.value.decode() if _libc.proc_pidpath(pid, buf, 4096) > 0 else ''
 
 
-def as_imp()->bool: # `True` when macOS attributes this process's TCC responsibility to Imp
+def as_imp() -> bool:
     "Return whether macOS attributes this process to Imp (deciding whose permissions apply)."
     rpid = _libc.responsibility_get_pid_responsible_for_pid(os.getpid())
     return _exe(rpid) == str(launcher.resolve())
@@ -154,7 +150,3 @@ def agent_state(
     "Query launchd for `label`, returning its plist path, loaded status, and `launchctl print` output."
     r = subprocess.run(['launchctl', 'print', f'{_domain()}/{label}'], capture_output=True, text=True)
     return _plist(label), r.returncode==0, r.stdout
-
-
-
-

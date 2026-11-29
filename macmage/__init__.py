@@ -166,8 +166,6 @@ def _status():
     sys.exit(0 if all(ok for ok,_ in res.values()) else 1)
 
 
-
-
 def _install():
     for o in (_config_dir, _state_dir): o.mkdir(parents=True, exist_ok=True)
     char2vk()  # seed the layout cache: the agent's first query can hit a system-wide flake window lasting longer than its retry budget, with nothing yet to fall back on

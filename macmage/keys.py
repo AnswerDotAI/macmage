@@ -37,8 +37,6 @@ _cgflags = {256: kCGEventFlagMaskCommand, 512: kCGEventFlagMaskShift,
     2048: kCGEventFlagMaskAlternate, 4096: kCGEventFlagMaskControl}
 
 
-
-
 CGEnableEventStateCombining(False)  # else a posted event inherits whatever modifiers are physically held, so typing while the triggering hotkey is still down sends the wrong keys
 
 _layout_src = r'''import json
@@ -62,8 +60,6 @@ def _query_layout():
     return res if 'a' in res and len(res)>40 else None  # partial maps can keep letters yet drop punctuation (see DEV.md)
 
 
-
-
 def _relearn():
     "Drop the memo and disk caches and query the layout afresh: a cached map must never deny a key for good"
     char2vk.cache_clear()
@@ -71,10 +67,7 @@ def _relearn():
     return char2vk()
 
 
-
 _modre = re.compile('(' + '|'.join(mods) + r')[-+]', re.I)
-
-
 
 
 _handlers, _refs, _lock = {}, {}, threading.Lock()
@@ -106,8 +99,6 @@ def _dispatch(fn, *args):
         except Exception: traceback.print_exc()
 
 
-
-
 def _quit_loop():
     "Signal the agent loop to end, from any thread"
     if _loop is not None: _loop.call_soon_threadsafe(_stop.set)
@@ -125,8 +116,6 @@ def _start():
     if res: raise RuntimeError(f'InstallEventHandler failed: {res}')
     atexit.register(stop_keys)
     _started = True
-
-
 
 
 async def _agent(setup):
@@ -326,7 +315,6 @@ def unwatch(
     _watchers.remove(fn)
 
 
-
 async def type_text(
     s:str, # Text to type into the focused application
 )->None:
@@ -401,7 +389,7 @@ def parse_combo(
 
 
 @functools.cache
-def char2vk()->dict[str, int]: # Mapping from lowercase character to macOS virtual key code
+def char2vk() -> dict[str, int]:
     "Map each printable character to its virtual key code on the current keyboard layout, caching the result on disk."
     res = wait_until(_query_layout, 2.4, 0.3)
     if res:
@@ -412,6 +400,6 @@ def char2vk()->dict[str, int]: # Mapping from lowercase character to macOS virtu
     raise RuntimeError('Keyboard layout query keeps returning a partial map; can happen transiently just after login')
 
 
-def mods_clear()->bool: # `True` when no Command, Shift, Option, or Control key is physically held
+def mods_clear() -> bool:
     "Return whether no modifier key is physically held right now."
     return not CGEventSourceFlagsState(kCGEventSourceStateHIDSystemState) & sum(_cgflags.values())

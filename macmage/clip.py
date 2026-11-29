@@ -11,7 +11,6 @@ None of these functions require macOS permissions. `set_clip` drops rich formats
 
 import asyncio
 
-
 from AppKit import NSPasteboard, NSPasteboardTypeString
 
 from .keys import _dispatch

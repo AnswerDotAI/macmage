@@ -29,8 +29,6 @@ def _frame(frame): return dict(frame=frame) if frame else {}
 
 """## Notifications, dialogs, and sound"""
 
-
-
 async def notify(
     title:str, # Bold heading line
     body:str='', # Notification body text
@@ -121,9 +119,7 @@ async def badge(
 
 class Badge:
     "Live corner-lamp handle yielded by `badge`: `set` replaces its text and `dismissed` turns `True` if closed by the user."
-    def __init__(self,
-        p, # Running `asyncio.subprocess.Process` for the Imp live panel
-    ): self.p, self.dismissed = p, False
+    def __init__(self, p): self.p, self.dismissed = p, False
     async def set(self,
         text:str, # Replacement text for the badge
     )->None:
@@ -140,7 +136,6 @@ async def _wisp_done(w):
     await w.p.wait()
     w.dismissed = w.p.returncode == 2
     if w.p.returncode not in (0, 2): raise ImpError(f'Imp {type(w).__name__} exited with status {w.p.returncode}')
-
 
 
 @asynccontextmanager
@@ -164,9 +159,7 @@ async def keywisp(
 
 class KeyWisp:
     "Live web panel handle yielded by `keywisp`: call `eval` or `call` to drive the page, iterate `messages` for posted values, and inspect `dismissed`."
-    def __init__(self,
-        p, # Running `asyncio.subprocess.Process` for the Imp web wisp
-    ): self.p, self.dismissed = p, False
+    def __init__(self, p): self.p, self.dismissed = p, False
     async def _ready(self):
         "Wait until the page is loaded and its functions are safe to call"
         line = await self.p.stdout.readline()
@@ -203,5 +196,3 @@ class KeyWisp:
         "Close the panel and wait for Imp to finish"
         with suppress(BrokenPipeError, ConnectionResetError): self.p.stdin.close()
         await _wisp_done(self)
-
-
