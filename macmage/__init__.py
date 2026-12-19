@@ -14,13 +14,12 @@ All public symbols from `macmage.keys`, `macmage.app`, `macmage.clip`, `macmage.
 # - order: 1
 # - title: Agent and cantrips
 
-__version__ = "0.1.1"
 
 from fastcore.utils import *
 from fastcore.xdg import *
 from fastcore.script import call_parse
 from dotenv import load_dotenv
-import asyncio, importlib, inspect, json, plistlib, re, select, threading, time, traceback
+import asyncio, importlib.metadata, inspect, json, plistlib, re, select, threading, time, traceback
 from .util import *
 from .app import *
 from .clip import *
@@ -108,7 +107,7 @@ def _load_config():
 
 
 def _run():
-    print(f'--- {time.strftime("%F %T")} macmage {__version__} started, watching {_config_dir} ---', file=sys.stderr, flush=True)
+    print(f'--- {time.strftime("%F %T")} macmage {importlib.metadata.version(_name)} started, watching {_config_dir} ---', file=sys.stderr, flush=True)
     threading.excepthook = lambda a: _log_exc(a.exc_value, f'thread {a.thread.name}')
     sys.excepthook = lambda t,v,tb: _log_exc(v, 'main thread')
     _config_dir.mkdir(parents=True, exist_ok=True)

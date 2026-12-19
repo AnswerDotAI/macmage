@@ -249,4 +249,4 @@ Imp pytest
 
 The tests call real macOS APIs rather than fakes, registering hotkeys and posting synthetic keystrokes at themselves, so run them under `Imp`. Started from a terminal they would otherwise use the terminal's permissions. `DEV.md` records the macOS behaviour the package is built around, which is worth reading before changing `keys.py`.
 
-The package version is in `macmage/__init__.py`. Use `ship-bump` to bump it and `ship-release` to publish a release.
+Use `ship-bump` to update `project.version` in `pyproject.toml` and `ship-release` to publish a release.
