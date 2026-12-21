@@ -100,10 +100,10 @@ def _load_config():
         # The panel is the answer to "did my save load?", as a task so the loop still runs and the
         # watcher's reload still works. The log already has the traceback, so a display failure
         # (e.g. Imp missing) must not take down the process that waits for the fix.
-        async def _show():
+        async def _show(e):
             try: await show(f'macmage: config.py failed to load at {time.strftime("%T")}', ''.join(traceback.format_exception(e)))
             except Exception: pass
-        loop.create_task(_show())
+        loop.create_task(_show(e))
 
 
 def _run():
@@ -122,18 +122,16 @@ def _st_imp():
     return True, 'installed, with accessibility granted'
 
 
-def _st_agent():
+def _st_agent(p, loaded, txt):
     "Whether launchd has the agent loaded"
-    p, loaded, txt = agent_state(_label)
     if not p.exists(): return False, f'no plist at {p}: run macmage --install'
     if not loaded: return False, f'{_label} is not loaded: run macmage --install'
     pid = re.search(r'pid = (\d+)', txt)
     return True, f'{_label} loaded' + (f', pid {pid[1]}' if pid else '')
 
 
-def _st_paths():
+def _st_paths(p):
     "Whether the programs the plist names still exist, which a moved virtual environment breaks silently"
-    p, *_ = agent_state(_label)
     if not p.exists(): return False, 'no plist to read' 
     args = plistlib.loads(p.read_bytes())['ProgramArguments']
     gone = [o for o in args if o.startswith('/') and not Path(o).exists()]
@@ -145,9 +143,9 @@ def _st_config():
     "Whether config.py exists, and whether it has raised since it was last edited"
     cfg, log = _config_dir/'config.py', _state_dir/'stderr.log'
     if not cfg.exists(): return False, f'no {cfg}'
-    errs = [o for o in log.read_text().splitlines() if 'unhandled exception in config' in o] if log.exists() else []
-    if errs and time.mktime(time.strptime(errs[-1][:19], '%Y-%m-%d %H:%M:%S')) > cfg.stat().st_mtime:
-        return False, f'config.py raised at {errs[-1][:19]}, since its last edit: see {log}'
+    markers = [line[:19] for line in log.read_text().splitlines() if line.endswith(' macmage: unhandled exception in config')] if log.exists() else []
+    if markers and time.mktime(time.strptime(markers[-1], '%Y-%m-%d %H:%M:%S')) > cfg.stat().st_mtime:
+        return False, f'config.py raised at {markers[-1]}, since its last edit: see {log}'
     return True, f'{cfg}, with no error logged since its last edit' 
 
 
@@ -160,7 +158,8 @@ def _st_layout():
 
 def _status():
     "Report on everything the agent needs, exiting 1 if any of it is missing"
-    res = dict(imp=_st_imp(), agent=_st_agent(), paths=_st_paths(), config=_st_config(), layout=_st_layout())
+    p,loaded,txt = agent_state(_label)
+    res = dict(imp=_st_imp(), agent=_st_agent(p, loaded, txt), paths=_st_paths(p), config=_st_config(), layout=_st_layout())
     for k,(ok,msg) in res.items(): print(f'{"ok  " if ok else "FAIL"} {k}: {msg}')
     sys.exit(0 if all(ok for ok,_ in res.values()) else 1)
 

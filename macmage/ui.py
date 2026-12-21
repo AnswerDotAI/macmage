@@ -48,14 +48,13 @@ async def alert(
 
 def _pick_keys(items):
     "Labels and key chars from `_` markers: `('_edit',)` -> `['edit'], 'e'`; the unmarked get spare digits, then letters"
-    labels, keys, used = [], [], set()
-    for o in items:
-        i = str(o).find('_')
-        k = str(o)[i+1].lower() if 0 <= i < len(str(o))-1 else None
-        labels.append(str(o)[:i] + str(o)[i+1:] if k else str(o))
-        keys.append(k if k and k not in used else None)
-        used.update(keys[-1] or ())
-    spares = (d for d in '0123456789abcdefghijklmnopqrstuvwxyz' if d not in used)
+    labels,keys = [],[]
+    for item in map(str, items):
+        before,_,after = item.partition('_')
+        key = after[:1].lower()
+        labels.append(before + after if key else item)
+        keys.append(key if key not in keys else None)
+    spares = (d for d in '0123456789abcdefghijklmnopqrstuvwxyz' if d not in keys)
     keys = [k or next(spares, None) for k in keys]
     if None in keys: raise ValueError('more than 36 items need `_` keys; only digits and letters exist')
     return labels, ''.join(keys)
@@ -104,18 +103,20 @@ async def badge(
     frame:str='tr', # Imp `--frame` spec for badge placement
 ): # Yields a `Badge` handle for the `async with` block
     "Display a floating, non-focus-stealing corner lamp for the duration of an `async with` block."
-    p = await asyncio.create_subprocess_exec(*_argv(show=title, live=True, frame=frame), stdin=asyncio.subprocess.PIPE)
-    b = Badge(p)
-    try:
+    async with _live(Badge, _argv(show=title, live=True, frame=frame)) as b:
         if text: await b.set(text)
         yield b
-    except BaseException:
+
+
+@asynccontextmanager
+async def _live(cls, args, stdout=None):
+    p = await asyncio.create_subprocess_exec(*args, stdin=asyncio.subprocess.PIPE, stdout=stdout)
+    w = cls(p)
+    try: yield w
+    finally:
         with suppress(BrokenPipeError, ConnectionResetError): p.stdin.close()
-        await p.wait()
-        raise
-    else:
-        with suppress(BrokenPipeError, ConnectionResetError): p.stdin.close()
-        await _wisp_done(b)
+        status = await p.wait()
+    _check_exit(w, status)
 
 class Badge:
     "Live corner-lamp handle yielded by `badge`: `set` replaces its text and `dismissed` turns `True` if closed by the user."
@@ -124,18 +125,21 @@ class Badge:
         text:str, # Replacement text for the badge
     )->None:
         "Replace the badge text; becomes a no-op once the user dismisses the panel."
-        if self.dismissed: return
-        try:
-            self.p.stdin.write(f'{text}\n'.encode())
-            await self.p.stdin.drain()
-        except (BrokenPipeError, ConnectionResetError): await _wisp_done(self)
+        await _send_line(self, text)
 
 
-async def _wisp_done(w):
+async def _send_line(w, text):
+    if w.dismissed: return
+    try:
+        w.p.stdin.write(f'{text}\n'.encode())
+        await w.p.stdin.drain()
+    except (BrokenPipeError, ConnectionResetError): _check_exit(w, await w.p.wait())
+
+
+def _check_exit(w, status):
     "Record a person's dismissal, and expose every other abnormal Imp exit"
-    await w.p.wait()
-    w.dismissed = w.p.returncode == 2
-    if w.p.returncode not in (0, 2): raise ImpError(f'Imp {type(w).__name__} exited with status {w.p.returncode}')
+    w.dismissed = status == 2
+    if status not in (0, 2): raise ImpError(f'Imp {type(w).__name__} exited with status {status}')
 
 
 @asynccontextmanager
@@ -145,17 +149,10 @@ async def keywisp(
     frame:str=None, # Imp `--frame` spec (`tr|tl|br|bl`, `WxH`, or `WxH@corner`)
 ): # Yields a ready `KeyWisp` handle for the `async with` block
     "Open a live web wisp that receives keyboard input without unfocusing the current application."
-    p = await asyncio.create_subprocess_exec(*_argv(web=(title, str(target)), live=True, key=True, **_frame(frame)),
-        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE)
-    w = KeyWisp(p)
-    try:
+    args = _argv(web=(title, str(target)), live=True, key=True, **_frame(frame))
+    async with _live(KeyWisp, args, asyncio.subprocess.PIPE) as w:
         await w._ready()
         yield w
-    except BaseException:
-        with suppress(BrokenPipeError, ConnectionResetError): p.stdin.close()
-        await p.wait()
-        raise
-    else: await w.close()
 
 class KeyWisp:
     "Live web panel handle yielded by `keywisp`: call `eval` or `call` to drive the page, iterate `messages` for posted values, and inspect `dismissed`."
@@ -174,11 +171,7 @@ class KeyWisp:
     ):
         "Evaluate one line of JavaScript; a dismissed panel makes later calls no-ops"
         if '\n' in js or '\r' in js: raise ValueError('keywisp.eval needs one line of JavaScript')
-        if self.dismissed: return
-        try:
-            self.p.stdin.write((js+'\n').encode())
-            await self.p.stdin.drain()
-        except (BrokenPipeError, ConnectionResetError): await _wisp_done(self)
+        await _send_line(self, js)
     async def call(self,
         fn:str, # Name of a global page function
         *args # Its JSON-serializable arguments
@@ -191,8 +184,8 @@ class KeyWisp:
             event = json.loads(line)
             if event.get('kind') != 'message': raise ImpError(f'unknown Imp key wisp event: {event!r}')
             yield event.get('value')
-        await _wisp_done(self)
+        _check_exit(self, await self.p.wait())
     async def close(self):
         "Close the panel and wait for Imp to finish"
         with suppress(BrokenPipeError, ConnectionResetError): self.p.stdin.close()
-        await _wisp_done(self)
+        _check_exit(self, await self.p.wait())

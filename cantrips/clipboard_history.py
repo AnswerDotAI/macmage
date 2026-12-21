@@ -12,7 +12,7 @@ hist = xdg_state_home()/'macmage'/'clip_history.jsonl'
 KEEP = 300
 
 
-def _load(): return [json.loads(l) for l in hist.read_text().splitlines()] if hist.exists() else []
+def _load(): return hist.read_jsonl() if hist.exists() else []
 
 
 @watch_clip
@@ -23,8 +23,8 @@ def remember(s):
 
 
 @mage(keys='ctrl-alt-cmd-v')
-def clip_history():
-    rows = _load()[::-1][:10]                     # newest first; row 0 is the current clipboard
+async def clip_history():
+    rows = _load()[-10:][::-1]                     # newest first; row 0 is the current clipboard
     if not rows: return
     previews = [' '.join(r.split())[:70] or '(whitespace)' for r in rows]
-    if (i := pick('Clipboard history', previews)) is not None: set_clip(rows[i])
+    if (i := await pick('Clipboard history', previews)) is not None: set_clip(rows[i])
