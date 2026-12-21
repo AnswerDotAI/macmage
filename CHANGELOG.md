@@ -1,5 +1,16 @@
 <!-- do not remove -->
 
+## 0.1.1
+
+### New Features
+
+- Add yabai cantrip ([#11](https://github.com/AnswerDotAI/macmage/issues/11))
+
+### Bug Fixes
+
+- Fix clipboard selection and deferred errors ([#12](https://github.com/AnswerDotAI/macmage/pull/12)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.1.0
 
 ### New Features
