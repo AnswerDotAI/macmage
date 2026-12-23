@@ -30,7 +30,6 @@ def Imp(
     **flags, # Imp flags ahead of `args`: underscores become hyphens, `True` emits a bare flag, and lists/tuples expand into repeated values
 )->subprocess.CompletedProcess: # Completed Imp process with decoded stdout and stderr
     "Run Imp synchronously with `flags` and `args`, capturing decoded stdout and stderr."
-    if not launcher.exists(): raise ImpError(f'Imp is not installed: {install_msg}')
     return subprocess.run(_argv(*args, **flags), capture_output=True, text=True, input=input, timeout=timeout)
 
 
@@ -41,7 +40,6 @@ async def aimp(
     **flags, # Imp flags ahead of `args`, formatted as in `Imp`
 )->subprocess.CompletedProcess: # Completed Imp process with decoded stdout and stderr
     "Run Imp asynchronously without blocking the event loop, returning a `CompletedProcess`."
-    if not launcher.exists(): raise ImpError(f'Imp is not installed: {install_msg}')
     argv = _argv(*args, **flags)
     p = await asyncio.create_subprocess_exec(*argv, stdin=asyncio.subprocess.PIPE if input is not None else None,
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
@@ -56,6 +54,7 @@ class ImpError(RuntimeError):
 
 
 def _argv(*args, **flags):
+    if not launcher.exists(): raise ImpError(f'Imp is not installed: {install_msg}')
     res = [str(launcher)]
     for k,v in flags.items():
         res.append(f'--{k.replace("_","-")}')
@@ -113,6 +112,10 @@ def imp_check(
 
 """## LaunchAgents"""
 
+def _stop_agent(label):
+    subprocess.run(['launchctl', 'bootout', f'{_domain()}/{label}'], capture_output=True)
+    wait_until(lambda: not agent_state(label)[1])
+
 def agent(
     label:str, # launchd label and plist filename stem, e.g. `com.answerdotai.macmage`
     args:list, # Command to run under Imp, e.g. `[python, '-u', script]`
@@ -123,26 +126,22 @@ def agent(
     keepalive:bool=True, # Restart the agent automatically when it exits
 )->Path: # Path to the written `~/Library/LaunchAgents/<label>.plist`
     "Write and bootstrap a launchd agent running `args` under Imp so it inherits Imp's TCC grants."
-    if not launcher.exists(): raise ImpError(f'Imp is not installed: {install_msg}')
-    d = dict(Label=label, ProgramArguments=[str(launcher)]+[str(o) for o in args], RunAtLoad=True, KeepAlive=keepalive)
+    d = dict(Label=label, ProgramArguments=_argv(*args), RunAtLoad=True, KeepAlive=keepalive)
     if workdir: d['WorkingDirectory'] = str(workdir)
     if env: d['EnvironmentVariables'] = {k:str(v) for k,v in env.items()}
     if stdout: d['StandardOutPath'] = str(stdout)
     if stderr: d['StandardErrorPath'] = str(stderr)
     p = _plist(label)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    unagent(label)
-    p.write_bytes(plistlib.dumps(d))
+    with atomic_save(p) as f:
+        plistlib.dump(d, f)
+        _stop_agent(label)
     subprocess.run(['launchctl', 'bootstrap', _domain(), str(p)], check=True)
     return p
 def unagent(
     label:str, # launchd label, e.g. `com.answerdotai.macmage`
 )->None:
     "Stop the launchd agent named `label`, wait for it to unload, and remove its plist."
-    quiet = dict(stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    gone = lambda: subprocess.run(['launchctl', 'print', f'{_domain()}/{label}'], **quiet).returncode
-    subprocess.run(['launchctl', 'bootout', f'{_domain()}/{label}'], **quiet)
-    wait_until(gone, 5)
+    _stop_agent(label)
     _plist(label).unlink(missing_ok=True)
 def agent_state(
     label:str, # launchd label, e.g. `com.answerdotai.macmage`
