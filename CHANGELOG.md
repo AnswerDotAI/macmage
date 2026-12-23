@@ -1,5 +1,12 @@
 <!-- do not remove -->
 
+## 0.1.2
+
+### Bug Fixes
+
+- Replace LaunchAgent configuration atomically on reinstall ([#13](https://github.com/AnswerDotAI/macmage/pull/13)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.1.1
 
 ### New Features
