@@ -127,32 +127,29 @@ async def _agent(setup):
     finally: _loop = None
 
 
-def _hold_pair(fn):
-    "Split async generator `fn` into press and release handlers: it runs as a task, pausing at `yield` until the key comes up"
-    waiting = []
-    def _press():
-        ev = asyncio.Event()
-        waiting.append(ev)
-        async def _run():
-            try:
-                agen = fn()
-                await anext(agen)
-                await ev.wait()
-                await anext(agen, None)
-            except Exception: traceback.print_exc()
-        _loop.create_task(_run())
-    def _release():
-        if waiting: waiting.pop(0).set()
-    return _press, _release
+def _check_hold(fn):
+    if not inspect.isasyncgenfunction(fn):
+        raise ValueError(f'A `hold` handler needs `async def` with a `yield`: {fn.__name__} is not an async generator function')
 
 
 def _pair(fn, up, hold):
-    "The (press, release) pair for a handler, splitting a `hold` async generator into one"
+    "A held key runs one async generator per press, pausing at `yield` until release."
     if not hold: return fn, up
     if up: raise ValueError('A `hold` handler resumes on release, so it cannot also take `up`')
-    if not inspect.isasyncgenfunction(fn):
-        raise ValueError(f'A `hold` handler needs `async def` with a `yield`: {fn.__name__} is not an async generator function')
-    return _hold_pair(fn)
+    _check_hold(fn)
+    waiting = []
+    async def _run(ev):
+        gen = fn()
+        await anext(gen)
+        await ev.wait()
+        await anext(gen, None)
+    def _press():
+        ev = asyncio.Event()
+        waiting.append(ev)  # Release can arrive before the task starts.
+        _dispatch(_run, ev)
+    def _release():
+        if waiting: waiting.pop(0).set()
+    return _press, _release
 
 
 """## Hotkeys, modes, and held modifiers"""
@@ -212,7 +209,7 @@ def leader(
         _modes[combo] = _exit
         try:
             for k, fn in list(keymap.items()) + [('escape', lambda: None)]:
-                hotkey(k, lambda fn=fn: (_exit(), fn()))
+                hotkey(k, lambda fn=fn: (_exit(), _dispatch(fn)))
                 bound.append(k)
         except Exception:
             _exit()
@@ -249,7 +246,7 @@ def holdmod(
     down, up = _pair(fn, up, hold)
     if name in _modwatchers: unholdmod(name)
     def _w(kind, evk, flags):
-        if kind=='flags' and evk==vk and (f := down if flags & devmask else up): f()
+        if kind=='flags' and evk==vk and (f := down if flags & devmask else up): _dispatch(f)
     _modwatchers[name] = _w
     watch(_w)
     return fn
@@ -381,9 +378,10 @@ def parse_combo(
         rest = rest[m.end():]
     if not rest: raise ValueError(f'No key in combo {combo!r}')
     if vk := re.fullmatch(r'<(\d+)>', rest): return int(vk[1]), mask
-    if rest.lower() in specials: return specials[rest.lower()], mask
-    vk = char2vk().get(rest.lower())
-    if vk is None: vk = _relearn().get(rest.lower())  # a stale cache may deny a key the live layout has (see DEV.md)
+    key = rest.lower()
+    if key in specials: return specials[key], mask
+    vk = char2vk().get(key)
+    if vk is None: vk = _relearn().get(key)  # a stale cache may deny a key the live layout has (see DEV.md)
     if vk is None: raise ValueError(f'{rest!r} is not a key on the current keyboard layout')
     return vk, mask
 
