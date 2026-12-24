@@ -1,5 +1,12 @@
 <!-- do not remove -->
 
+## 0.1.3
+
+### Bug Fixes
+
+- Run async leader and modifier key handlers ([#14](https://github.com/AnswerDotAI/macmage/pull/14)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.1.2
 
 ### Bug Fixes
