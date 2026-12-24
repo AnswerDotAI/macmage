@@ -24,7 +24,7 @@ from .util import *
 from .app import *
 from .clip import *
 from .keys import *
-from .keys import _layout_cache, _quit_loop
+from .keys import _check_hold, _layout_cache, _quit_loop
 from .ui import *
 from .pim import *
 from .media import *
@@ -56,8 +56,7 @@ def mage(
     if f is None: return partial(mage, keys=keys, hold=hold)
     # a wrapper is a generator (or async) function only by its own body's syntax, so the cases cannot share one body
     if hold:
-        if not inspect.isasyncgenfunction(f):
-            raise ValueError(f'A `hold` handler needs `async def` with a `yield`: {f.__name__} is not an async generator function')
+        _check_hold(f)
         @functools.wraps(f)
         async def _f(*args, **kwargs):
             try:
