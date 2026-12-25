@@ -1,5 +1,12 @@
 <!-- do not remove -->
 
+## 0.1.4
+
+### Bug Fixes
+
+- Avoid stale modifier handlers when keyboard monitoring fails to start ([#15](https://github.com/AnswerDotAI/macmage/pull/15)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.1.3
 
 ### Bug Fixes
