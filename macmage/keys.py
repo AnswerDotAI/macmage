@@ -247,8 +247,7 @@ def holdmod(
     if name in _modwatchers: unholdmod(name)
     def _w(kind, evk, flags):
         if kind=='flags' and evk==vk and (f := down if flags & devmask else up): _dispatch(f)
-    _modwatchers[name] = _w
-    watch(_w)
+    _modwatchers[name] = watch(_w)
     return fn
 
 
@@ -282,13 +281,13 @@ def _tap_loop(ready):
 
 def _start_tap():
     global _tap_started, _tap_thread
-    if _tap_started: return
     if _loop is None: raise RuntimeError('watchers need the agent loop running: wrap your program in run_loop(...) (see README)')
+    if _tap_started: return
     need('accessibility')
     ready = threading.Event()
     _tap_thread = threading.Thread(target=_tap_loop, args=(ready,), daemon=True)
     _tap_thread.start()
-    ready.wait(5)
+    if not ready.wait(5): raise RuntimeError('Timed out starting the event tap')
     if _tap is None: raise RuntimeError('Could not create event tap: is Accessibility granted?')
     _tap_started = True
 
