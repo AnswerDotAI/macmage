@@ -1,5 +1,12 @@
 <!-- do not remove -->
 
+## 0.1.5
+
+### Bug Fixes
+
+- Report the last completed configuration load and export original photo bytes ([#16](https://github.com/AnswerDotAI/macmage/pull/16)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.1.4
 
 ### Bug Fixes
