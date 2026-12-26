@@ -78,14 +78,15 @@ def mage(
 
 def _watch_config(loop):
     "Reload on any config change: kqueue vnode events surface through the loop's own selector"
-    global _watch_kq  # `select.kqueue` closes its fd when the object is collected, so a local here means watching a dead fd
-    _watch_kq = select.kqueue()
+    kq = select.kqueue()
     fds = [os.open(p, os.O_EVTONLY) for p in (_config_dir, *_config_dir.glob('*.py'))]
     flags = select.KQ_NOTE_WRITE | select.KQ_NOTE_ATTRIB | select.KQ_NOTE_RENAME | select.KQ_NOTE_DELETE
     events = [select.kevent(o, filter=select.KQ_FILTER_VNODE, flags=select.KQ_EV_ADD | select.KQ_EV_ONESHOT, fflags=flags) for o in fds]
-    _watch_kq.control(events, 0)
-    loop.add_reader(_watch_kq.fileno(), _quit_loop)  # `run` reloads on the main thread once its loop exits
+    kq.control(events, 0)
+    loop.add_reader(kq, _quit_loop)  # `run` reloads on the main thread once its loop exits
 
+
+_config_loaded, _config_failed = 'macmage: config.py loaded', 'macmage: config.py failed'
 
 def _load_config():
     loop = asyncio.get_running_loop()
@@ -103,6 +104,8 @@ def _load_config():
             try: await show(f'macmage: config.py failed to load at {time.strftime("%T")}', ''.join(traceback.format_exception(e)))
             except Exception: pass
         loop.create_task(_show(e))
+        print(_config_failed, file=sys.stderr, flush=True)
+    else: print(_config_loaded, file=sys.stderr, flush=True)
 
 
 def _run():
@@ -139,13 +142,14 @@ def _st_paths(p):
 
 
 def _st_config():
-    "Whether config.py exists, and whether it has raised since it was last edited"
+    "Report the outcome of the agent's last completed config load."
     cfg, log = _config_dir/'config.py', _state_dir/'stderr.log'
     if not cfg.exists(): return False, f'no {cfg}'
-    markers = [line[:19] for line in log.read_text().splitlines() if line.endswith(' macmage: unhandled exception in config')] if log.exists() else []
-    if markers and time.mktime(time.strptime(markers[-1], '%Y-%m-%d %H:%M:%S')) > cfg.stat().st_mtime:
-        return False, f'config.py raised at {markers[-1]}, since its last edit: see {log}'
-    return True, f'{cfg}, with no error logged since its last edit' 
+    if log.exists():
+        with log.open() as f: result = last(s for s in map(str.rstrip, f) if s in (_config_loaded, _config_failed))
+        if result==_config_loaded: return True, f'last completed load of {cfg} succeeded'
+        if result==_config_failed: return False, f'last completed load of {cfg} failed: see {log}'
+    return False, f'no completed config load in {log}'
 
 
 def _st_layout():

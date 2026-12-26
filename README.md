@@ -222,7 +222,7 @@ A permission applies only to processes started after it was granted, so run `mac
 ok   imp: installed, with accessibility granted
 ok   agent: com.answerdotai.macmage loaded, pid 41605
 ok   paths: every program the plist names exists
-ok   config: /Users/you/.config/macmage/config.py, with no error logged since its last edit
+ok   config: last completed load of /Users/you/.config/macmage/config.py succeeded
 ok   layout: 52 keys cached at /Users/you/.cache/macmage/layout.json
 ```
 
