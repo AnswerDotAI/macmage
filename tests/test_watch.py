@@ -14,6 +14,9 @@ def edit():
 
 asyncio.get_running_loop().call_soon(edit)
 ''')
-    r = subprocess.run([sys.executable, '-c', 'from macmage import _load_config, run_loop; run_loop(_load_config)'],
-        env=dict(os.environ, XDG_CONFIG_HOME=str(tmp_path)), capture_output=True, text=True, timeout=5)
-    assert r.returncode == 0, r.stdout+r.stderr
+    run = 'from macmage import _load_config, run_loop, _st_config; assert not _st_config()[0]; run_loop(_load_config); assert _st_config()[0]'
+    log = config/'stderr.log'
+    with log.open('w') as err:
+        r = subprocess.run([sys.executable, '-c', run], stderr=err, timeout=5,
+            env=dict(os.environ, XDG_CONFIG_HOME=str(tmp_path), XDG_STATE_HOME=str(tmp_path)))
+    assert r.returncode == 0, log.read_text()

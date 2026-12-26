@@ -14,7 +14,7 @@ from fastcocoa import Sig, camera, chk, nsurl, sortd, topy, wait_cb
 from fastcocoa.avfoundation import (AVAudioConverter, AVAudioEngine, AVAudioFormat, AVAudioPCMBuffer, AVAudioPCMFormatInt16,
     AVAudioRecorder, AVCapturePhotoSettings, AVFormatIDKey, AVNumberOfChannelsKey, AVSampleRateKey)
 from fastcocoa.foundation import NSOperationQueue
-from fastcocoa.photos import PHAsset, PHImageManager
+from fastcocoa.photos import PHAsset, PHImageManager, PHImageRequestOptionsVersionOriginal
 from fastcocoa.speech import SFSpeechRecognizer, SFSpeechURLRecognitionRequest
 
 from .imp import need, aneed
@@ -46,7 +46,7 @@ def save_photo(
     need('photos')
     a = req(first(PHAsset.fetchAssets(localIdentifiers=[id], options=None)), f'no asset {id}')
     data = req(wait_cb(PHImageManager.default().requestImageDataAndOrientation, for_=a, networkAccessAllowed=True,
-        resultHandler=...)[0], f'no data for {id}', RuntimeError)
+        version=PHImageRequestOptionsVersionOriginal, resultHandler=...)[0], f'no data for {id}', RuntimeError)
     path = Path(path)
     path.write_bytes(data)
     return path

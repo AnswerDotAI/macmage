@@ -50,6 +50,11 @@ async def contact(
 
 """## Calendar events"""
 
+def _event_store(grant):
+    need(grant)
+    return EKEventStore()
+
+
 def _evdict(e): return dict(id=e.eventIdentifier, title=e.title, start=e.startDate, end=e.endDate, cal=e.calendar.title)
 
 
@@ -58,8 +63,7 @@ def events(
     days:float=7, # How many days ahead from now to query
 )->list[dict]: # Event dicts with keys `id`, `title`, `start`, `end`, and `cal`
     "Return calendar events from now through `days` ahead using Imp's `calendars` grant."
-    need('calendars')
-    s = EKEventStore()
+    s = _event_store('calendars')
     pred = s.predicateForEvents(startDate=NSDate.date(), endDate=NSDate(timeIntervalSinceNow=days*86400), calendars=None)
     return s.events(matching=pred).map(_evdict)
 
@@ -72,8 +76,7 @@ def add_event(
     notes:str=None, # Optional notes body
 )->str: # Identifier of the saved event (for `del_event`)
     "Add an event to the default calendar and return its identifier."
-    need('calendars')
-    s = EKEventStore()
+    s = _event_store('calendars')
     ev = EKEvent(eventStore=s, title=title, startDate=start, endDate=end or start+timedelta(hours=1), calendar=s.defaultCalendarForNewEvents)
     if notes: ev.notes = notes
     s.save(ev, span='thisEvent')
@@ -85,8 +88,7 @@ def del_event(
     id:str, # Event identifier from `events` or `add_event`
 )->None:
     "Remove an event from its calendar."
-    need('calendars')
-    s = EKEventStore()
+    s = _event_store('calendars')
     ev = req(s.eventWithIdentifier(id), f'no event {id}')
     s.remove(ev, span='thisEvent')
 
@@ -104,10 +106,11 @@ def reminders(
     done:bool=False, # Return completed reminders instead of open ones
 )->list[dict]: # Reminder dicts with keys `id`, `title`, `done`, and `due`
     "Return reminders across all lists using Imp's `reminders` grant."
-    need('reminders')
-    s = EKEventStore()
-    got, = wait_cb(s.fetchReminders, matching=s.predicateForReminders(in_=None), completion=...)
-    return (got or L()).filter(lambda r: r.completed==done).map(_rmdict)
+    s = _event_store('reminders')
+    if done: pred = s.predicateForCompletedReminders(withCompletionDateStarting=None, ending=None, calendars=None)
+    else: pred = s.predicateForIncompleteReminders(withDueDateStarting=None, ending=None, calendars=None)
+    got, = wait_cb(s.fetchReminders, matching=pred, completion=...)
+    return (got or L()).map(_rmdict)
 
 
 @athreaded
@@ -117,8 +120,7 @@ def add_reminder(
     notes:str=None, # Optional notes body
 )->str: # Identifier of the saved reminder (for `del_reminder`)
     "Add a reminder to the default list and return its identifier."
-    need('reminders')
-    s = EKEventStore()
+    s = _event_store('reminders')
     r = EKReminder(eventStore=s, title=title, calendar=s.defaultCalendarForNewReminders)
     if notes: r.notes = notes
     if due:
@@ -133,7 +135,6 @@ def del_reminder(
     id:str, # Reminder identifier from `reminders` or `add_reminder`
 )->None:
     "Remove a reminder from its list."
-    need('reminders')
-    s = EKEventStore()
+    s = _event_store('reminders')
     r = req(s.calendarItemWithIdentifier(id), f'no reminder {id}')
     s.remove(r, commit=True)
